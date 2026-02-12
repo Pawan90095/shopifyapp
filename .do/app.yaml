@@ -1,0 +1,101 @@
+# DigitalOcean App Platform Configuration
+name: refund-guard-saas
+region: nyc
+
+# Services configuration
+services:
+  - name: api
+    source_dir: /
+    github:
+      repo: YOUR_GITHUB_USERNAME/refund-guard-saas
+      branch: main
+      deploy_on_push: true
+    run_command: npm start
+    environment_slug: node-js
+    instance_count: 2
+    instance_size_slug: basic-xxs
+    http_port: 3000
+    health_check:
+      http_path: /health
+      timeout_seconds: 10
+      port: 3000
+    routes:
+      - path: /
+    envs:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3000"
+      - key: JWT_SECRET
+        value: ${JWT_SECRET}
+      - key: STRIPE_SECRET_KEY
+        value: ${STRIPE_SECRET_KEY}
+      - key: STRIPE_WEBHOOK_SECRET
+        value: ${STRIPE_WEBHOOK_SECRET}
+      - key: SHOPIFY_API_KEY
+        value: ${SHOPIFY_API_KEY}
+      - key: SHOPIFY_API_SECRET
+        value: ${SHOPIFY_API_SECRET}
+      - key: HOST
+        value: ${APP_URL}
+      - key: FRONTEND_URL
+        value: ${APP_URL}
+      - key: MONGODB_URI
+        value: ${db.DATABASE_URL}
+      - key: REDIS_URL
+        value: ${redis.REDIS_URL}
+      - key: LOG_LEVEL
+        value: info
+
+# Database configuration
+databases:
+  - name: db
+    engine: MONGODB
+    size: db-s-dev-database
+    version: "5"
+    num_nodes: 1
+    
+  - name: redis
+    engine: REDIS
+    size: db-s-dev-database
+    version: "6"
+    num_nodes: 1
+
+# Environment variables (set these in DigitalOcean dashboard)
+env:
+  JWT_SECRET: your-super-secret-jwt-key-min-32-chars
+  STRIPE_SECRET_KEY: sk_live_your_stripe_secret_key
+  STRIPE_WEBHOOK_SECRET: whsec_your_webhook_secret
+  SHOPIFY_API_KEY: your_shopify_api_key
+  SHOPIFY_API_SECRET: your_shopify_api_secret
+
+# Alerts configuration
+alerts:
+  - rule: DEPLOYMENT_FAILED
+  - rule: DOMAIN_FAILED
+  - rule: DATABASE_FAILED
+  - rule: DOMAIN_EXPIRED
+
+# Domains (add your custom domain)
+domains:
+  - domain: app.refundguard.com
+    type: PRIMARY
+    zone: refundguard.com
+
+# Workers for background jobs
+workers:
+  - name: cron-jobs
+    source_dir: /
+    github:
+      repo: YOUR_GITHUB_USERNAME/refund-guard-saas
+      branch: main
+    run_command: node server/cron-worker.js
+    instance_count: 1
+    instance_size_slug: basic-xxs
+    envs:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        value: ${db.DATABASE_URL}
+      - key: REDIS_URL
+        value: ${redis.REDIS_URL}
