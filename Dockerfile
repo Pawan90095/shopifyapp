@@ -7,9 +7,9 @@ WORKDIR /app
 COPY package*.json ./
 COPY web/package*.json ./web/
 
-# Install dependencies
-RUN npm install --production
-RUN cd web && npm install --production
+# Install all dependencies (including devDependencies for build)
+RUN npm install
+RUN cd web && npm install
 
 # Copy source code
 COPY . .
