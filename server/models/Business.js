@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 
 const businessSchema = new mongoose.Schema({
-  shopifyDomain: {
+  shopDomain: {
     type: String,
     required: true,
     unique: true

@@ -22,6 +22,7 @@ const fraudDetectionRoutes = require('./routes/fraud-detection');
 const analyticsRoutes = require('./routes/analytics');
 const businessRoutes = require('./routes/business');
 const shopRoutes = require('./routes/shop');
+const gdprRoutes = require('./routes/gdpr');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -141,8 +142,11 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Everything under /api/* requires a valid Shopify session
 // We exclude /api/subscriptions/check and /subscribe to allow manual handling of missing sessions
+// We exclude /api/gdpr/* because they are webhooks with their own verification
 app.use("/api/*", (req, res, next) => {
-  if (req.originalUrl.includes('/api/subscriptions/check') || req.originalUrl.includes('/api/subscriptions/subscribe')) {
+  if (req.originalUrl.includes('/api/subscriptions/check') || 
+      req.originalUrl.includes('/api/subscriptions/subscribe') ||
+      req.originalUrl.includes('/api/gdpr')) {
     return next();
   }
   return shopify.validateAuthenticatedSession()(req, res, next);
@@ -183,6 +187,7 @@ app.use('/api/*', async (req, res, next) => {
 
 // Routes
 app.use('/api/auth', authLimiter, authRoutes);
+app.use('/api/gdpr', gdprRoutes);
 app.use('/api/onboarding', onboardingRoutes);
 app.use('/api/subscriptions', apiLimiter, subscriptionRoutes);
 app.use('/api/refunds', apiLimiter, refundRoutes);

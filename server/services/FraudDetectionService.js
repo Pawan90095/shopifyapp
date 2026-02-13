@@ -76,6 +76,42 @@ class FraudDetectionService {
     }
   }
 
+  async analyzeOrder(orderData) {
+    try {
+      const flags = [];
+      let score = 0;
+
+      if (parseFloat(orderData.total_price) > 500) {
+         flags.push('high_value_order');
+         score += 20;
+      }
+      
+      if (this.isSuspiciousEmail(orderData.email)) {
+         flags.push('suspicious_email');
+         score += 30;
+      }
+
+      if (orderData.shipping_address && orderData.billing_address) {
+         if (orderData.shipping_address.country_code !== orderData.billing_address.country_code) {
+             flags.push('address_mismatch');
+             score += 40;
+         }
+      }
+
+      const risk = this.calculateRiskLevel(score);
+      
+      return {
+        score: Math.min(score, 100),
+        flags,
+        risk,
+        timestamp: new Date()
+      };
+    } catch (error) {
+       this.logger.error('Order analysis failed', error);
+       throw error;
+    }
+  }
+
   isSuspiciousEmail(email) {
     const suspiciousPatterns = [
       /temp[0-9]*@/i,
