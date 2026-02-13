@@ -1,142 +1,145 @@
-import { Page, Layout, Card, Text, Badge, Button, ButtonGroup } from '@shopify/polaris';
-import { useQuery } from 'react-query';
+import { Page, Card, Text, Badge, InlineStack, Select, Box } from '@shopify/polaris';
+import { useEffect, useState } from 'react';
 import { api } from '../utils/api';
-import { FraudScoreChart } from './components/FraudScoreChart';
-import { FraudFlagsList } from './components/FraudFlagsList';
+
+type FraudStats = {
+  totalRefunds: number;
+  totalAmount: number;
+  highRiskCount: number;
+  mediumRiskCount: number;
+  lowRiskCount: number;
+  avgFraudScore: number;
+  maxFraudScore: number;
+};
+
+type HighRiskResponse = {
+  refunds: any[];
+  totalPages: number;
+  currentPage: number;
+  total: number;
+};
+
+const timeRangeOptions = [
+  { label: 'Last 7 days', value: '7d' },
+  { label: 'Last 30 days', value: '30d' },
+  { label: 'Last 90 days', value: '90d' },
+  { label: 'Last year', value: '1y' },
+];
 
 export function FraudDetection() {
-  const { data: fraudStats, isLoading: statsLoading } = useQuery(
-    'fraud-stats',
-    () => api.get('/api/fraud-detection/stats').then(res => res.data)
-  );
+  const [stats, setStats] = useState<FraudStats | null>(null);
+  const [highRisk, setHighRisk] = useState<HighRiskResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [timeRange, setTimeRange] = useState('30d');
 
-  const { data: highRiskRefunds, isLoading: highRiskLoading } = useQuery(
-    'high-risk-refunds',
-    () => api.get('/api/fraud-detection/high-risk').then(res => res.data)
-  );
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        setLoading(true);
+        const [statsResult, highRiskResult] = await Promise.all([
+          api.get(`/api/fraud-detection/stats?timeRange=${timeRange}`),
+          api.get('/api/fraud-detection/high-risk'),
+        ]);
 
-  const { data: fraudPatterns, isLoading: patternsLoading } = useQuery(
-    'fraud-patterns',
-    () => api.get('/api/fraud-detection/patterns').then(res => res.data)
-  );
+        setStats(statsResult);
+        setHighRisk(highRiskResult);
+      } catch {
+        setStats(null);
+        setHighRisk(null);
+      } finally {
+        setLoading(false);
+      }
+    };
 
-  if (statsLoading || highRiskLoading || patternsLoading) {
-    return (
-      <Page title="Fraud Detection" fullWidth>
-        <div style={{ padding: '20px' }}>
-          <Text as="p">Loading fraud detection data...</Text>
-        </div>
-      </Page>
-    );
-  }
+    fetchData();
+  }, [timeRange]);
 
   return (
-    <Page title="Fraud Detection" fullWidth>
-      <Layout>
-        <Layout.Section>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '16px', marginBottom: '24px' }}>
-            <Card title="Fraud Detection Stats">
-              <Card.Section>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                  <Text variant="bodyMd" as="span">Total Refunds Analyzed</Text>
-                  <Text variant="bodyMd" as="span" fontWeight="bold">{fraudStats?.totalRefunds || 0}</Text>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                  <Text variant="bodyMd" as="span">High Risk Refunds</Text>
-                  <Badge status="critical">{fraudStats?.highRiskCount || 0}</Badge>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                  <Text variant="bodyMd" as="span">Medium Risk Refunds</Text>
-                  <Badge status="warning">{fraudStats?.mediumRiskCount || 0}</Badge>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <Text variant="bodyMd" as="span">Average Fraud Score</Text>
-                  <Text variant="bodyMd" as="span" fontWeight="bold">{fraudStats?.avgFraudScore?.toFixed(1) || 0}</Text>
-                </div>
-              </Card.Section>
-            </Card>
+    <Page title="Fraud detection">
+      <Card>
+        <InlineStack align="space-between" blockAlign="center">
+          <Text variant="headingMd" as="h2">
+            Fraud overview
+          </Text>
+          <Select
+            label="Time range"
+            labelHidden
+            options={timeRangeOptions}
+            value={timeRange}
+            onChange={setTimeRange}
+          />
+        </InlineStack>
+        <Box paddingBlockStart="200">
+          <InlineStack gap="400">
+            <InlineStack gap="200" blockAlign="center">
+              <Text variant="bodyMd" as="p">
+                High risk:
+              </Text>
+              <Badge tone="critical">
+                {(stats?.highRiskCount ?? 0).toString()}
+              </Badge>
+            </InlineStack>
+            <InlineStack gap="200" blockAlign="center">
+              <Text variant="bodyMd" as="p">
+                Medium risk:
+              </Text>
+              <Badge tone="warning">
+                {(stats?.mediumRiskCount ?? 0).toString()}
+              </Badge>
+            </InlineStack>
+            <InlineStack gap="200" blockAlign="center">
+              <Text variant="bodyMd" as="p">
+                Low risk:
+              </Text>
+              <Badge tone="success">
+                {(stats?.lowRiskCount ?? 0).toString()}
+              </Badge>
+            </InlineStack>
+          </InlineStack>
+          <Box paddingBlockStart="200">
+            <Text variant="bodyMd" as="p">
+              Average fraud score: {(stats?.avgFraudScore || 0).toFixed(1)} · Max:{' '}
+              {(stats?.maxFraudScore || 0).toFixed(0)}
+            </Text>
+          </Box>
+        </Box>
+      </Card>
 
-            <Card title="Risk Distribution">
-              <Card.Section>
-                <FraudScoreChart data={fraudStats} />
-              </Card.Section>
-            </Card>
-          </div>
-        </Layout.Section>
-
-        <Layout.Section>
-          <Layout>
-            <Layout.Section oneHalf>
-              <Card title="High Risk Refunds">
-                <Card.Section>
-                  {highRiskRefunds?.refunds?.map((refund: any) => (
-                    <div key={refund._id} style={{ padding: '12px', borderBottom: '1px solid #e1e3e5' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div>
-                          <Text variant="bodyMd" as="p" fontWeight="bold">{refund.customerName}</Text>
-                          <Text variant="bodySm" as="p" color="subdued">{refund.customerEmail}</Text>
-                          <Text variant="bodySm" as="p">${refund.refundAmount.toFixed(2)}</Text>
-                        </div>
-                        <div style={{ textAlign: 'right' }}>
-                          <Badge status="critical">Score: {refund.fraudScore}</Badge>
-                          <Text variant="bodySm" as="p" color="subdued">
-                            {new Date(refund.processingTime.requestedAt).toLocaleDateString()}
-                          </Text>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </Card.Section>
-              </Card>
-            </Layout.Section>
-
-            <Layout.Section oneHalf>
-              <Card title="Fraud Pattern Analysis">
-                <Card.Section>
-                  <FraudFlagsList patterns={fraudPatterns} />
-                </Card.Section>
-              </Card>
-            </Layout.Section>
-          </Layout>
-        </Layout.Section>
-
-        <Layout.Section>
-          <Card title="Fraud Detection Settings">
-            <Card.Section>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '16px' }}>
-                <div>
-                  <Text variant="headingSm" as="h3">Auto-Approval Threshold</Text>
-                  <Text variant="bodyMd" as="p" color="subdued">
-                    Refunds with fraud score below this threshold will be auto-approved
-                  </Text>
-                  <TextField
-                    label="Score (0-100)"
-                    type="number"
-                    min={0}
-                    max={100}
-                    value="30"
-                    onChange={() => {}}
-                  />
-                </div>
-                <div>
-                  <Text variant="headingSm" as="h3">Manual Review Threshold</Text>
-                  <Text variant="bodyMd" as="p" color="subdued">
-                    Refunds with fraud score above this threshold require manual review
-                  </Text>
-                  <TextField
-                    label="Score (0-100)"
-                    type="number"
-                    min={0}
-                    max={100}
-                    value="70"
-                    onChange={() => {}}
-                  />
-                </div>
-              </div>
-            </Card.Section>
-          </Card>
-        </Layout.Section>
-      </Layout>
+      <Box paddingBlockStart="400">
+        <Card>
+          <Text variant="headingMd" as="h2">
+            High-risk refunds
+          </Text>
+          <Box paddingBlockStart="200">
+            {!highRisk || highRisk.refunds.length === 0 ? (
+              <Text variant="bodyMd" as="p">
+                No high-risk refunds found.
+              </Text>
+            ) : (
+              highRisk.refunds.map((refund) => (
+                <Box key={refund._id} padding="300">
+                  <InlineStack align="space-between" blockAlign="center">
+                    <Box>
+                      <Text variant="headingSm" as="h3">
+                        Order #{refund.shopifyOrderId}
+                      </Text>
+                      <Text variant="bodySm" as="p">
+                        {refund.customerEmail} · {refund.refundAmount} {refund.currency}
+                      </Text>
+                    </Box>
+                    <InlineStack gap="200" blockAlign="center">
+                      <Badge tone="critical">
+                        {`Fraud ${refund.fraudRisk} (${(refund.fraudScore || 0).toString()})`}
+                      </Badge>
+                      <Badge>{refund.refundStatus || 'pending'}</Badge>
+                    </InlineStack>
+                  </InlineStack>
+                </Box>
+              ))
+            )}
+          </Box>
+        </Card>
+      </Box>
     </Page>
   );
 }

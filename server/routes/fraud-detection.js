@@ -6,7 +6,14 @@ const { FraudDetectionService } = require('../services/FraudDetectionService');
 // Analyze refund for fraud
 router.post('/analyze', async (req, res) => {
   try {
-    const { shop } = res.locals;
+    const shop = res.locals.shop || req.query.shop || 
+                (res.locals.shopify?.session?.shop) ||
+                (req.headers['x-shop-domain']);
+
+    if (!shop) {
+      return res.status(400).json({ error: 'Shop parameter is required' });
+    }
+
     const refundData = {
       ...req.body,
       shopDomain: shop
@@ -27,7 +34,14 @@ router.post('/analyze', async (req, res) => {
 // Get fraud patterns for a shop
 router.get('/patterns', async (req, res) => {
   try {
-    const { shop } = res.locals;
+    const shop = res.locals.shop || req.query.shop || 
+                (res.locals.shopify?.session?.shop) ||
+                (req.headers['x-shop-domain']);
+
+    if (!shop) {
+      return res.status(400).json({ error: 'Shop parameter is required' });
+    }
+
     const { timeRange = '30d' } = req.query;
 
     const dateFilter = getDateFilter(timeRange);

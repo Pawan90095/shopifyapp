@@ -1,7 +1,7 @@
 # Shopify App configuration
 name = "Refund Guard"
 client_id = "9bd719ba7b635962986e49784cf87c29"
-application_url = "https://your-app-url.railway.app"
+application_url = "https://miraculous-strength-production.up.railway.app"
 embedded = true
 
 [build]
@@ -15,19 +15,5 @@ scopes = "read_orders,write_orders,read_all_orders,read_products,read_customers"
 
 [auth]
 redirect_urls = [
-  "https://your-app-url.railway.app/api/auth/callback"
+  "https://miraculous-strength-production.up.railway.app/api/auth/callback"
 ]
-
-[webhooks]
-api_version = "2024-01"
-
-  [[webhooks.subscriptions]]
-  topics = [ "app/uninstalled" ]
-  uri = "/api/webhooks"
-
-  [[webhooks.subscriptions]]
-  topics = [ "orders/create" ]
-  uri = "/api/webhooks"
-
-[pos]
-embedded = false

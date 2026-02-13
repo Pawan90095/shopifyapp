@@ -15,5 +15,9 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: true
+  },
+  define: {
+    'process.env.SHOPIFY_API_KEY': JSON.stringify(process.env.SHOPIFY_API_KEY || '9bd719ba7b635962986e49784cf87c29'),
+    'import.meta.env.VITE_SHOPIFY_API_KEY': JSON.stringify(process.env.SHOPIFY_API_KEY || '9bd719ba7b635962986e49784cf87c29')
   }
 })

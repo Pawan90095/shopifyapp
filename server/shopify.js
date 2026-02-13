@@ -1,13 +1,16 @@
 const { LATEST_API_VERSION } = require('@shopify/shopify-api');
 const { shopifyApp } = require('@shopify/shopify-app-express');
-const { MongoDBSessionStorage } = require('@shopify/shopify-app-session-storage-mongodb');
-const { restResources } = require('@shopify/shopify-api/rest/admin/2024-01'); // Match LATEST_API_VERSION if possible
+const { restResources } = require(`@shopify/shopify-api/rest/admin/${LATEST_API_VERSION}`);
+const CustomSessionStorage = require('./utils/CustomSessionStorage');
 require('dotenv').config();
 
 const shopify = shopifyApp({
   api: {
     apiVersion: LATEST_API_VERSION,
     restResources,
+    apiKey: process.env.SHOPIFY_API_KEY,
+    apiSecretKey: process.env.SHOPIFY_API_SECRET,
+    hostName: process.env.HOST_NAME,
     billing: {
       'Starter Plan': {
         amount: 0,
@@ -33,11 +36,7 @@ const shopify = shopifyApp({
   webhooks: {
     path: '/api/webhooks',
   },
-  // Use MongoDB for session storage to persist shop data across restarts
-  sessionStorage: new MongoDBSessionStorage(
-    process.env.MONGODB_URI || 'mongodb://localhost:27017/shopify-app',
-    'shopify-app'
-  ),
+  sessionStorage: new CustomSessionStorage(),
 });
 
 module.exports = shopify;

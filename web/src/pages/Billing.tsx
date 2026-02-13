@@ -1,202 +1,156 @@
-import React, { useState, useEffect } from 'react';
-import { Page, Layout, Card, Text, Button, Badge, Banner, ProgressBar, Stack } from '@shopify/polaris';
-import { useQuery } from 'react-query';
-import { api } from '../../utils/api';
+import { Page, Card, Text, Button, InlineStack, Badge, Box } from '@shopify/polaris';
+import { useEffect, useState, useCallback } from 'react';
+import { Redirect } from '@shopify/app-bridge/actions';
+import { api, getAppBridge, ApiError } from '../utils/api';
 
 export function Billing() {
-  const [selectedPlan, setSelectedPlan] = useState<string>('');
-  const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
+  const [hasPayment, setHasPayment] = useState<boolean | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const { data: subscription, isLoading: subscriptionLoading } = useQuery(
-    'subscription',
-    () => api.get('/api/subscriptions/current').then(res => res.data)
-  );
-
-  const { data: plans, isLoading: plansLoading } = useQuery(
-    'plans',
-    () => api.get('/api/subscriptions/plans').then(res => res.data)
-  );
-
-  if (subscriptionLoading || plansLoading) {
-    return (
-      <Page title="Billing & Subscription">
-        <div style={{ padding: '20px' }}>
-          <Text as="p">Loading billing information...</Text>
-        </div>
-      </Page>
-    );
-  }
-
-  const currentPlan = subscription?.plan;
-  const currentSubscription = subscription?.subscription;
-  const usage = subscription?.usage;
-  const limits = subscription?.limits;
-
-  const handleSubscribe = async (plan: string, cycle: 'monthly' | 'yearly') => {
+  const checkStatus = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     try {
-      await api.post('/api/subscriptions/subscribe', {
-        plan,
-        billingCycle: cycle
-      });
-      // Refresh subscription data
-      window.location.reload();
-    } catch (error) {
-      console.error('Subscription error:', error);
+      const result = await api.get('/api/subscriptions/check');
+      setHasPayment(!!result.hasPayment);
+    } catch (err: any) {
+      setHasPayment(null);
+      setError(err?.message || 'Failed to check billing status');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    checkStatus();
+  }, [checkStatus]);
+
+  const handleSubscribe = async (planName: string) => {
+    try {
+      setError(null);
+      setLoadingPlan(planName);
+      const result = await api.post('/api/subscriptions/subscribe', { planName });
+      if (result.confirmationUrl) {
+        const app = getAppBridge();
+        if (app) {
+          const redirect = Redirect.create(app);
+          redirect.dispatch(Redirect.Action.REMOTE, result.confirmationUrl);
+          return;
+        }
+        window.top?.location.assign(result.confirmationUrl);
+      }
+    } catch (err: any) {
+      if (err instanceof ApiError && err.data?.authUrl) {
+        const app = getAppBridge();
+        const authUrl = new URL(err.data.authUrl, window.location.origin).toString();
+        
+        if (app) {
+          const redirect = Redirect.create(app);
+          redirect.dispatch(Redirect.Action.REMOTE, authUrl);
+          return;
+        }
+        window.top?.location.assign(authUrl);
+        return;
+      }
+      setError(err?.message || 'Failed to start billing');
+    } finally {
+      setLoadingPlan(null);
     }
   };
 
-  const handleCancel = async () => {
-    try {
-      await api.post('/api/subscriptions/cancel');
-      // Refresh subscription data
-      window.location.reload();
-    } catch (error) {
-      console.error('Cancellation error:', error);
-    }
-  };
-
-  const handleReactivate = async () => {
-    try {
-      await api.post('/api/subscriptions/reactivate');
-      // Refresh subscription data
-      window.location.reload();
-    } catch (error) {
-      console.error('Reactivation error:', error);
-    }
-  };
-
-  const getUsagePercentage = (used: number, limit: number) => {
-    return Math.min((used / limit) * 100, 100);
-  };
+  const statusLabel = loading ? 'Checking...' : hasPayment ? 'Active' : error ? 'Unable to check' : 'Not active';
+  const statusTone = loading ? 'info' : hasPayment ? 'success' : error ? 'critical' : 'warning';
 
   return (
     <Page title="Billing & Subscription">
-      <Layout>
-        <Layout.Section>
-          <Card title="Current Subscription">
-            <Card.Section>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                <div>
-                  <Text variant="headingMd" as="h3">{currentPlan?.displayName} Plan</Text>
-                  <Text variant="bodySm" as="p" color="subdued">
-                    {subscription?.isTrialActive ? (
-                      <>Trial ends in {subscription?.trialDaysRemaining} days</>
-                    ) : (
-                      <>Next billing: {new Date(currentSubscription?.nextBillingDate).toLocaleDateString()}</>
-                    )}
-                  </Text>
-                </div>
-                <Badge status={currentSubscription?.status === 'active' ? 'success' : 'warning'}>
-                  {currentSubscription?.status}
-                </Badge>
-              </div>
+      <Card>
+        <InlineStack align="space-between" blockAlign="center">
+          <Text variant="headingMd" as="h2">
+            Current status
+          </Text>
+          <Badge tone={statusTone}>
+            {statusLabel}
+          </Badge>
+        </InlineStack>
+        <Box paddingBlockStart="400">
+          <Text variant="bodyMd" as="p">
+            Choose a plan to enable automatic refund processing and fraud detection for this shop.
+          </Text>
+        </Box>
+        {error && (
+          <Box paddingBlockStart="200">
+            <Text variant="bodyMd" as="p">
+              {error}
+            </Text>
+          </Box>
+        )}
+        {error && (
+          <Box paddingBlockStart="200">
+            <Button onClick={checkStatus}>Retry status check</Button>
+          </Box>
+        )}
+      </Card>
 
-              {currentSubscription?.cancelAtPeriodEnd && (
-                <Banner status="warning">
-                  Your subscription will be cancelled at the end of the current billing period.
-                </Banner>
-              )}
-
-              <Stack vertical spacing="tight">
-                <div>
-                  <Text variant="bodySm" as="span" color="subdued">Refunds Processed</Text>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px' }}>
-                    <Text variant="bodyMd" as="span" fontWeight="bold">{usage?.refundsProcessed || 0} / {limits?.maxRefundsPerMonth}</Text>
-                    <Text variant="bodySm" as="span" color="subdued">{getUsagePercentage(usage?.refundsProcessed || 0, limits?.maxRefundsPerMonth || 1).toFixed(0)}%</Text>
-                  </div>
-                  <ProgressBar progress={getUsagePercentage(usage?.refundsProcessed || 0, limits?.maxRefundsPerMonth || 1)} size="small" />
-                </div>
-
-                <div>
-                  <Text variant="bodySm" as="span" color="subdued">Fraud Checks</Text>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px' }}>
-                    <Text variant="bodyMd" as="span" fontWeight="bold">{usage?.fraudChecksPerformed || 0} / {limits?.maxFraudChecksPerMonth}</Text>
-                    <Text variant="bodySm" as="span" color="subdued">{getUsagePercentage(usage?.fraudChecksPerformed || 0, limits?.maxFraudChecksPerMonth || 1).toFixed(0)}%</Text>
-                  </div>
-                  <ProgressBar progress={getUsagePercentage(usage?.fraudChecksPerformed || 0, limits?.maxFraudChecksPerMonth || 1)} size="small" />
-                </div>
-              </Stack>
-            </Card.Section>
-
-            <Card.Section>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                {currentSubscription?.status === 'active' && !currentSubscription?.cancelAtPeriodEnd ? (
-                  <Button destructive onClick={handleCancel}>
-                    Cancel Subscription
-                  </Button>
-                ) : currentSubscription?.cancelAtPeriodEnd ? (
-                  <Button onClick={handleReactivate}>
-                    Reactivate Subscription
-                  </Button>
-                ) : null}
-              </div>
-            </Card.Section>
+      <Box paddingBlockStart="400">
+        <InlineStack gap="400">
+          <Card>
+            <Text variant="headingMd" as="h2">
+              Starter Plan
+            </Text>
+            <Text variant="bodyMd" as="p">
+              $0 / month · Basic fraud checks.
+            </Text>
+            <Box paddingBlockStart="200">
+              <Button
+                variant="primary"
+                loading={loadingPlan === 'Starter Plan'}
+                disabled={loading}
+                onClick={() => handleSubscribe('Starter Plan')}
+              >
+                Select Starter
+              </Button>
+            </Box>
           </Card>
-        </Layout.Section>
-
-        <Layout.Section>
-          <Card title="Available Plans">
-            <Card.Section>
-              <div style={{ display: 'grid', gap: '16px' }}>
-                {plans?.plans?.map((plan: any) => (
-                  <Card key={plan.name}>
-                    <Card.Section>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                        <div>
-                          <Text variant="headingMd" as="h3">{plan.displayName}</Text>
-                          <Text variant="bodySm" as="p" color="subdued">{plan.description}</Text>
-                        </div>
-                        <div style={{ textAlign: 'right' }}>
-                          <Text variant="headingMd" as="p" fontWeight="bold">
-                            ${billingCycle === 'monthly' ? plan.monthlyPrice.amount : plan.yearlyPrice.amount}
-                            <Text variant="bodySm" as="span" color="subdued">/{billingCycle === 'monthly' ? 'month' : 'year'}</Text>
-                          </Text>
-                          {billingCycle === 'yearly' && (
-                            <Text variant="bodySm" as="p" color="success">
-                              Save {plan.yearlyPrice.discount}%
-                            </Text>
-                          )}
-                        </div>
-                      </div>
-
-                      <div style={{ marginBottom: '16px' }}>
-                        {plan.features.map((feature: any, index: number) => (
-                          <div key={index} style={{ display: 'flex', alignItems: 'center', marginBottom: '4px' }}>
-                            <span style={{ color: feature.included ? '#008060' : '#bf0711', marginRight: '8px' }}>
-                              {feature.included ? '✓' : '✗'}
-                            </span>
-                            <Text variant="bodySm" as="span">{feature.name}</Text>
-                          </div>
-                        ))}
-                      </div>
-
-                      <div style={{ marginBottom: '16px' }}>
-                        <Text variant="bodySm" as="span" color="subdued">Limits:</Text>
-                        <div style={{ marginTop: '4px' }}>
-                          <Text variant="bodySm" as="span">• {plan.limits.maxRefundsPerMonth} refunds/month</Text><br />
-                          <Text variant="bodySm" as="span">• {plan.limits.maxFraudChecksPerMonth} fraud checks/month</Text><br />
-                          <Text variant="bodySm" as="span">• {plan.limits.maxUsers} users</Text>
-                        </div>
-                      </div>
-
-                      {currentPlan?.name !== plan.name && (
-                        <Button
-                          primary
-                          fullWidth
-                          onClick={() => handleSubscribe(plan.name, billingCycle)}
-                          disabled={currentPlan?.name === plan.name}
-                        >
-                          {currentPlan?.name === plan.name ? 'Current Plan' : 'Upgrade to ' + plan.displayName}
-                        </Button>
-                      )}
-                    </Card.Section>
-                  </Card>
-                ))}
-              </div>
-            </Card.Section>
+          <Card>
+            <Text variant="headingMd" as="h2">
+              Pro Plan
+            </Text>
+            <Text variant="bodyMd" as="p">
+              $19 / month · Advanced automation and analytics.
+            </Text>
+            <Box paddingBlockStart="200">
+              <Button
+                variant="primary"
+                loading={loadingPlan === 'Pro Plan'}
+                disabled={loading}
+                onClick={() => handleSubscribe('Pro Plan')}
+              >
+                Select Pro
+              </Button>
+            </Box>
           </Card>
-        </Layout.Section>
-      </Layout>
+          <Card>
+            <Text variant="headingMd" as="h2">
+              Enterprise Plan
+            </Text>
+            <Text variant="bodyMd" as="p">
+              $49 / month · Highest limits and priority support.
+            </Text>
+            <Box paddingBlockStart="200">
+              <Button
+                variant="primary"
+                loading={loadingPlan === 'Enterprise Plan'}
+                disabled={loading}
+                onClick={() => handleSubscribe('Enterprise Plan')}
+              >
+                Select Enterprise
+              </Button>
+            </Box>
+          </Card>
+        </InlineStack>
+      </Box>
     </Page>
   );
 }

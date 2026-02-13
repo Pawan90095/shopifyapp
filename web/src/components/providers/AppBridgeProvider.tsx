@@ -1,18 +1,24 @@
-import React, { useMemo } from 'react';
-import { AppBridgeProvider as Provider } from '@shopify/app-bridge-react';
+import React, { useEffect, useMemo } from 'react';
+import { createApp } from '@shopify/app-bridge';
 
 export function AppBridgeProvider({ children }: { children: React.ReactNode }) {
   const host = useMemo(() => {
     return new URL(window.location.href).searchParams.get('host') || '';
   }, []);
 
-  const config = useMemo(() => {
-    return {
-      apiKey: process.env.SHOPIFY_API_KEY || '',
+  const apiKey =
+    (window as any).__SHOPIFY_API_KEY__ ||
+    (import.meta as any).env?.VITE_SHOPIFY_API_KEY ||
+    '';
+
+  const config = useMemo(
+    () => ({
+      apiKey,
       host,
       forceRedirect: true,
-    };
-  }, [host]);
+    }),
+    [apiKey, host],
+  );
 
   if (!config.apiKey || !config.host) {
     return (
@@ -23,9 +29,10 @@ export function AppBridgeProvider({ children }: { children: React.ReactNode }) {
     );
   }
 
-  return (
-    <Provider config={config}>
-      {children}
-    </Provider>
-  );
+  useEffect(() => {
+    const app = createApp(config);
+    (window as any).__APP_BRIDGE_APP__ = app;
+  }, [config]);
+
+  return <React.Fragment>{children}</React.Fragment>;
 }

@@ -6,6 +6,7 @@ const rateLimit = require('express-rate-limit');
 const mongoose = require('mongoose');
 const winston = require('winston');
 const crypto = require('crypto');
+const path = require('path');
 const shopify = require('./shopify');
 const { startDatabase } = require('./database');
 const Business = require('./models/Business');
@@ -58,7 +59,7 @@ app.use(helmet({
       frameSrc: ["'self'", "https://js.stripe.com"],
       objectSrc: ["'none'"],
       mediaSrc: ["'self'"],
-      frameAncestors: ["'none'"]
+      frameAncestors: ["'self'", "https://admin.shopify.com", "https://*.myshopify.com"]
     }
   },
   hsts: {
@@ -139,7 +140,13 @@ app.use(express.json({
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Everything under /api/* requires a valid Shopify session
-app.use("/api/*", shopify.validateAuthenticatedSession());
+// We exclude /api/subscriptions/check and /subscribe to allow manual handling of missing sessions
+app.use("/api/*", (req, res, next) => {
+  if (req.originalUrl.includes('/api/subscriptions/check') || req.originalUrl.includes('/api/subscriptions/subscribe')) {
+    return next();
+  }
+  return shopify.validateAuthenticatedSession()(req, res, next);
+});
 
 // Middleware to inject shop into res.locals for routes
 app.use("/api/*", (req, res, next) => {
@@ -183,6 +190,13 @@ app.use('/api/fraud-detection', apiLimiter, fraudDetectionRoutes);
 app.use('/api/analytics', apiLimiter, analyticsRoutes);
 app.use('/api/business', apiLimiter, businessRoutes);
 app.use('/api/shop', apiLimiter, shopRoutes);
+
+const frontendDir = path.join(__dirname, '../web/dist');
+app.use(express.static(frontendDir));
+
+app.get('/', (req, res) => {
+  res.sendFile(path.join(frontendDir, 'index.html'));
+});
 
 // Health check endpoint
 app.get('/health', (req, res) => {
@@ -333,7 +347,6 @@ app.use((err, req, res, next) => {
   });
 });
 
-// 404 handler
 app.use('*', (req, res) => {
   res.status(404).json({ 
     error: 'Not found',

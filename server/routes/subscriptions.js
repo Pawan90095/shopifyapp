@@ -6,7 +6,24 @@ const shopify = require('../shopify');
 router.post('/subscribe', async (req, res) => {
   try {
     const { planName } = req.body;
-    const session = res.locals.shopify.session;
+    let session = res.locals.shopify?.session;
+    const shop = res.locals.shop || req.query.shop || (session?.shop) || (req.headers['x-shop-domain']);
+    
+    if (!session && shop) {
+      const sessionId = shopify.api.session.getOfflineId(shop);
+      session = await shopify.config.sessionStorage.loadSession(sessionId);
+    }
+
+    if (!session) {
+      if (shop) {
+        return res.status(401).json({ 
+          error: 'Authentication required',
+          message: 'Session expired. Please re-authenticate.',
+          authUrl: `/api/auth?shop=${shop}`
+        });
+      }
+      return res.status(403).json({ error: 'No active session found' });
+    }
     
     // Check if plan exists in shopify.js config
     const plans = shopify.config.api.billing;
@@ -39,7 +56,22 @@ router.post('/subscribe', async (req, res) => {
 
 router.get('/check', async (req, res) => {
   try {
-    const session = res.locals.shopify.session;
+    let session = res.locals.shopify?.session;
+    const shop = res.locals.shop || req.query.shop || (session?.shop) || (req.headers['x-shop-domain']);
+    
+    if (!session && shop) {
+      const sessionId = shopify.api.session.getOfflineId(shop);
+      session = await shopify.config.sessionStorage.loadSession(sessionId);
+    }
+
+    if (!session) {
+      // If no session but we have shop, we assume not active instead of erroring
+      if (shop) {
+        return res.json({ hasPayment: false });
+      }
+      return res.status(403).json({ error: 'No active session found' });
+    }
+
     const plans = Object.keys(shopify.config.api.billing);
     
     const hasPayment = await shopify.billing.check({

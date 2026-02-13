@@ -1,214 +1,142 @@
-import { Page, Layout, Card, Text, TextField, Button, ButtonGroup, Checkbox, Select } from '@shopify/polaris';
-import { useState } from 'react';
-import { useQuery, useMutation } from 'react-query';
+import { Page, Card, Text, InlineStack, Button, TextField, Box } from '@shopify/polaris';
+import { useState, useEffect, useCallback } from 'react';
 import { api } from '../utils/api';
 
 export function Settings() {
-  const { data: settings, isLoading } = useQuery(
-    'settings',
-    () => api.get('/api/business/settings').then(res => res.data)
-  );
+  const [settings, setSettings] = useState<any | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const [formData, setFormData] = useState(settings || {});
-
-  const updateSettingsMutation = useMutation(
-    (data) => api.put('/api/business/settings', data),
-    {
-      onSuccess: () => {
-        // Show success message
-      },
-      onError: (error) => {
-        console.error('Failed to update settings:', error);
-      }
+  const fetchSettings = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const data = await api.get('/api/business/settings');
+      setSettings(data);
+    } catch (err: any) {
+      setSettings(null);
+      setError(err?.message || 'Failed to load settings');
+    } finally {
+      setIsLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    fetchSettings();
+  }, [fetchSettings]);
+
+  const handleSave = useCallback(
+    async () => {
+      if (!settings) return;
+      try {
+        setError(null);
+        setIsSaving(true);
+        const result = await api.put('/api/business/settings', settings);
+        setSettings(result.settings || settings);
+      } catch (err: any) {
+        setError(err?.message || 'Failed to save settings');
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [settings],
   );
-
-  const handleSubmit = () => {
-    updateSettingsMutation.mutate(formData);
-  };
-
-  if (isLoading) {
-    return (
-      <Page title="Settings">
-        <div style={{ padding: '20px' }}>
-          <Text as="p">Loading settings...</Text>
-        </div>
-      </Page>
-    );
-  }
 
   return (
     <Page title="Settings">
-      <Layout>
-        <Layout.Section>
-          <Card title="Refund Processing Settings">
-            <Card.Section>
-              <div style={{ display: 'grid', gap: '16px' }}>
-                <TextField
-                  label="Auto-Approval Threshold"
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={formData.autoApprovalThreshold?.toString() || '30'}
-                  onChange={(value) => setFormData({...formData, autoApprovalThreshold: parseInt(value)})}
-                  helpText="Fraud score below this threshold will be auto-approved"
-                />
-                
-                <TextField
-                  label="Manual Review Threshold"
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={formData.manualReviewThreshold?.toString() || '70'}
-                  onChange={(value) => setFormData({...formData, manualReviewThreshold: parseInt(value)})}
-                  helpText="Fraud score above this threshold requires manual review"
-                />
-                
-                <TextField
-                  label="Maximum Daily Refunds"
-                  type="number"
-                  min={1}
-                  value={formData.maxDailyRefunds?.toString() || '100'}
-                  onChange={(value) => setFormData({...formData, maxDailyRefunds: parseInt(value)})}
-                  helpText="Maximum number of refunds that can be processed per day"
-                />
-                
-                <TextField
-                  label="Maximum Refund Amount"
-                  type="number"
-                  min={0}
-                  value={formData.maxRefundAmount?.toString() || '1000'}
-                  onChange={(value) => setFormData({...formData, maxRefundAmount: parseFloat(value)})}
-                  helpText="Maximum refund amount allowed without special approval"
-                />
-
-                <Checkbox
-                  label="Require verification for all refunds"
-                  checked={formData.verificationRequired || false}
-                  onChange={(checked) => setFormData({...formData, verificationRequired: checked})}
-                />
-              </div>
-            </Card.Section>
-          </Card>
-        </Layout.Section>
-
-        <Layout.Section>
-          <Card title="Notification Settings">
-            <Card.Section>
-              <div style={{ display: 'grid', gap: '16px' }}>
-                <Checkbox
-                  label="Email notifications"
-                  checked={formData.notificationSettings?.email || false}
-                  onChange={(checked) => setFormData({
-                    ...formData,
-                    notificationSettings: {
-                      ...formData.notificationSettings,
-                      email: checked
-                    }
-                  })}
-                />
-                
-                <Checkbox
-                  label="Dashboard notifications"
-                  checked={formData.notificationSettings?.dashboard || false}
-                  onChange={(checked) => setFormData({
-                    ...formData,
-                    notificationSettings: {
-                      ...formData.notificationSettings,
-                      dashboard: checked
-                    }
-                  })}
-                />
-                
-                <Checkbox
-                  label="Webhook notifications"
-                  checked={formData.notificationSettings?.webhook || false}
-                  onChange={(checked) => setFormData({
-                    ...formData,
-                    notificationSettings: {
-                      ...formData.notificationSettings,
-                      webhook: checked
-                    }
-                  })}
-                />
-              </div>
-            </Card.Section>
-          </Card>
-        </Layout.Section>
-
-        <Layout.Section>
-          <Card title="Business Hours">
-            <Card.Section>
-              <div style={{ display: 'grid', gap: '16px' }}>
-                <Checkbox
-                  label="Enable business hours"
-                  checked={formData.businessHours?.enabled || false}
-                  onChange={(checked) => setFormData({
-                    ...formData,
-                    businessHours: {
-                      ...formData.businessHours,
-                      enabled: checked
-                    }
-                  })}
-                />
-                
-                <Select
-                  label="Timezone"
-                  options={[
-                    { label: 'UTC', value: 'UTC' },
-                    { label: 'EST', value: 'EST' },
-                    { label: 'PST', value: 'PST' },
-                    { label: 'CST', value: 'CST' },
-                  ]}
-                  value={formData.businessHours?.timezone || 'UTC'}
-                  onChange={(value) => setFormData({
-                    ...formData,
-                    businessHours: {
-                      ...formData.businessHours,
-                      timezone: value
-                    }
-                  })}
-                />
-                
-                <TextField
-                  label="Start Time"
-                  type="time"
-                  value={formData.businessHours?.startTime || '09:00'}
-                  onChange={(value) => setFormData({
-                    ...formData,
-                    businessHours: {
-                      ...formData.businessHours,
-                      startTime: value
-                    }
-                  })}
-                />
-                
-                <TextField
-                  label="End Time"
-                  type="time"
-                  value={formData.businessHours?.endTime || '17:00'}
-                  onChange={(value) => setFormData({
-                    ...formData,
-                    businessHours: {
-                      ...formData.businessHours,
-                      endTime: value
-                    }
-                  })}
-                />
-              </div>
-            </Card.Section>
-          </Card>
-        </Layout.Section>
-
-        <Layout.Section>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-            <Button onClick={() => setFormData(settings)}>Reset</Button>
-            <Button variant="primary" onClick={handleSubmit} loading={updateSettingsMutation.isLoading}>
-              Save Settings
-            </Button>
-          </div>
-        </Layout.Section>
-      </Layout>
+      <Card>
+        <Text variant="headingMd" as="h2">Refund processing settings</Text>
+        {isLoading && (
+          <Box paddingBlockStart="200">
+            <Text variant="bodyMd" as="p">Loading settings...</Text>
+          </Box>
+        )}
+        {!isLoading && !settings && (
+          <Box paddingBlockStart="200">
+            {error && (
+              <Box paddingBlockEnd="200">
+                <Text variant="bodyMd" as="p">
+                  {error}
+                </Text>
+              </Box>
+            )}
+            <Button onClick={fetchSettings}>Retry</Button>
+          </Box>
+        )}
+        {settings && (
+          <Box paddingBlockStart="400">
+            <InlineStack gap="400">
+              <TextField
+                label="Auto-approval fraud score threshold"
+                autoComplete="off"
+                type="number"
+                value={settings.autoApprovalThreshold?.toString() || ''}
+                onChange={(value) =>
+                  setSettings({
+                    ...settings,
+                    autoApprovalThreshold: Number(value),
+                  })
+                }
+              />
+              <TextField
+                label="Manual review fraud score threshold"
+                autoComplete="off"
+                type="number"
+                value={settings.manualReviewThreshold?.toString() || ''}
+                onChange={(value) =>
+                  setSettings({
+                    ...settings,
+                    manualReviewThreshold: Number(value),
+                  })
+                }
+              />
+            </InlineStack>
+            <Box paddingBlockStart="200">
+              <TextField
+                label="Maximum refund amount (USD)"
+                autoComplete="off"
+                type="number"
+                value={settings.maxRefundAmount?.toString() || ''}
+                onChange={(value) =>
+                  setSettings({
+                    ...settings,
+                    maxRefundAmount: Number(value),
+                  })
+                }
+              />
+            </Box>
+            <Box paddingBlockStart="200">
+              <InlineStack gap="200" blockAlign="center">
+                <Text variant="bodyMd" as="p">Verification required for high-risk refunds</Text>
+                <Button
+                  onClick={() =>
+                    setSettings({
+                      ...settings,
+                      verificationRequired: !settings.verificationRequired,
+                    })
+                  }
+                  variant={settings.verificationRequired ? 'primary' : 'secondary'}
+                >
+                  {settings.verificationRequired ? 'Enabled' : 'Disabled'}
+                </Button>
+              </InlineStack>
+            </Box>
+            <Box paddingBlockStart="400">
+              <Button variant="primary" onClick={handleSave} loading={isSaving}>
+                Save settings
+              </Button>
+            </Box>
+            {error && (
+              <Box paddingBlockStart="200">
+                <Text variant="bodyMd" as="p">
+                  {error}
+                </Text>
+              </Box>
+            )}
+          </Box>
+        )}
+      </Card>
     </Page>
   );
 }
